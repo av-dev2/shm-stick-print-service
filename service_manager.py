@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 IS_WINDOWS = platform.system() == "Windows"
-SERVICE_NAME = "pick-note-print"
+SERVICE_NAME = "shm-sticker-print"
 
 
 # --------------------------------------------------------------------------- #
@@ -103,7 +103,7 @@ def _install_linux() -> dict:
     log_file = os.path.join(APP_DIR, "service.log")
 
     unit_content = f"""[Unit]
-Description=Pick Note Print Service
+Description=SHM Sticker Print Service
 After=network-online.target
 Wants=network-online.target
 
@@ -208,7 +208,7 @@ def _is_installed_linux() -> bool:
 #  Windows — Task Scheduler
 # --------------------------------------------------------------------------- #
 
-TASK_NAME = "PickNotePrintService"
+TASK_NAME = "SHMStickerPrintService"
 
 
 def _get_venv_pythonw() -> str:
