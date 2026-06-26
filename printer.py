@@ -389,10 +389,13 @@ def build_sticker(doc: dict, config: dict) -> bytes:
 
     p: list[bytes] = []
     sep = ("-" * W).encode("utf-8")
+    
+    # Use CRLF for text printing to ensure proper carriage return on all plain-text printers
+    newline = b'\r\n' if is_text_only else LF
 
     def _text(s: str) -> None:
         p.append(s.encode("utf-8", errors="replace"))
-        p.append(LF)
+        p.append(newline)
 
     # Init
     if not is_text_only:
@@ -424,6 +427,7 @@ def build_sticker(doc: dict, config: dict) -> bytes:
         p.append(ESC_BOLD_OFF)
     
     p.append(sep)
+    p.append(newline)
     
     # Medication
     meds = doc.get("medications", [])
@@ -443,6 +447,7 @@ def build_sticker(doc: dict, config: dict) -> bytes:
             p.append(ESC_BOLD_OFF)
             
     p.append(sep)
+    p.append(newline)
     
     # Bottom Section (Boxes, Checkboxes, Signature)
     left_w = 10
@@ -456,10 +461,11 @@ def build_sticker(doc: dict, config: dict) -> bytes:
     _text(f"|{'_' * left_w}| [ ] N  A[ ] |{'_' * right_w}|")
 
     p.append(sep)
+    p.append(newline)
 
     # Feed & Cut
     for _ in range(feed_lines):
-        p.append(LF)
+        p.append(newline)
 
     if auto_cut and not is_text_only:
         p.append(ESC_CUT_PARTIAL)
