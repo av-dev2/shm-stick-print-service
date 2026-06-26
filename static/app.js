@@ -32,6 +32,9 @@ const DOM = {
     statusDot:        $id("status-dot"),
     statusText:       $id("status-text"),
 
+    statLastPrint:    $id("stat-last-print"),
+    statLastError:    $id("stat-last-error"),
+
     logTableBody:     $id("log-table-body"),
     logCount:         $id("log-count"),
 
@@ -298,6 +301,18 @@ async function refreshLogs() {
 
         DOM.logCount.textContent = `${logs.length} entr${logs.length === 1 ? "y" : "ies"}`;
 
+        // Update Last Print and Last Error stats from logs
+        const lastSuccess = [...logs].reverse().find((l) => l.status === "success");
+        const lastError = [...logs].reverse().find((l) => l.status === "error");
+
+        DOM.statLastPrint.textContent = lastSuccess
+            ? formatTimestamp(lastSuccess.timestamp)
+            : "\u2014";
+
+        DOM.statLastError.textContent = lastError
+            ? lastError.message || formatTimestamp(lastError.timestamp)
+            : "None";
+
         if (logs.length === 0) {
             DOM.logTableBody.innerHTML = `
                 <tr class="empty-row">
@@ -311,9 +326,9 @@ async function refreshLogs() {
             return `
                 <tr>
                     <td>${escapeHtml(formatTimestamp(log.timestamp))}</td>
-                    <td><span class="log-status ${statusClass}">${escapeHtml(log.status || "—")}</span></td>
-                    <td>${escapeHtml(log.message || "—")}</td>
-                    <td>${escapeHtml(log.detail || "—")}</td>
+                    <td><span class="log-status ${statusClass}">${escapeHtml(log.status || "\u2014")}</span></td>
+                    <td>${escapeHtml(log.message || "\u2014")}</td>
+                    <td>${escapeHtml(log.detail || "\u2014")}</td>
                 </tr>`;
         }).join("");
 
