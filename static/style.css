@@ -251,6 +251,13 @@ body {
     grid-column: 1 / -1;
 }
 
+/* Two-column layout inside Print Settings card */
+.print-settings-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
 .card-log {
     /* Full width below the grid */
 }
@@ -578,7 +585,8 @@ select option:checked {
 }
 
 .controls-actions .btn {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
 }
 
 /* --------------------------------------------------------------------------
