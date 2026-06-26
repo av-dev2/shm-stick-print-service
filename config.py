@@ -1,8 +1,8 @@
 """
-Configuration management for Pick Note Print Service.
+Configuration management for SHM Sticker Print Service.
 
 Stores and retrieves settings from a local config.json file,
-including Frappe credentials, printer settings, and poll intervals.
+including security tokens, CORS settings, printer settings, and logo.
 """
 
 import json
@@ -14,13 +14,13 @@ CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.j
 
 # Default configuration values
 DEFAULT_CONFIG: dict[str, Any] = {
-    "frappe_url": "",
-    "api_token": "",
+    "api_token": "",               # Secret token that Frappe will send to authenticate
+    "allowed_origin": "*",         # CORS origin (e.g., https://erp.yourdomain.com)
+    "logo_path": "",               # Path to the uploaded SHM logo
     "printer_name": "",
     "printer_type": "windows",     # "usb", "network", "serial", or "windows"
     "printer_address": "",         # IP:port for network, COM port for serial
-    "poll_interval_seconds": 30,
-    "print_format": "",            # Optional Frappe print format name
+    "print_data_type": "raw",      # "raw" (Thermal ESC/POS) or "text" (Plain text)
     "auto_start_worker": False,    # Auto-start print worker on app startup
     # Thermal receipt layout settings
     "paper_width": 42,             # Characters per line (42 for 80mm paper)
@@ -59,12 +59,11 @@ def load_config() -> dict[str, Any]:
     else:
         _config = DEFAULT_CONFIG.copy()
 
-    # Backward compatibility: migrate api_key + api_secret to api_token
-    if _config.get("api_key") and _config.get("api_secret") and not _config.get("api_token"):
-        _config["api_token"] = f"{_config['api_key']}:{_config['api_secret']}"
-        _config.pop("api_key", None)
-        _config.pop("api_secret", None)
-
+    # If no token exists, generate a random one
+    if not _config.get("api_token"):
+        import secrets
+        _config["api_token"] = secrets.token_hex(16)
+        
     return _config.copy()
 
 
@@ -89,36 +88,11 @@ def save_config(data: dict[str, Any]) -> dict[str, Any]:
     # Start from defaults, overlay with incoming data
     merged = {**DEFAULT_CONFIG, **data}
 
-    # Ensure poll_interval_seconds is an integer ≥ 5
-    try:
-        merged["poll_interval_seconds"] = max(5, int(merged["poll_interval_seconds"]))
-    except (ValueError, TypeError):
-        merged["poll_interval_seconds"] = DEFAULT_CONFIG["poll_interval_seconds"]
-
-    # Ensure paper_width is a sensible integer
-    try:
-        merged["paper_width"] = max(20, min(64, int(merged["paper_width"])))
-    except (ValueError, TypeError):
-        merged["paper_width"] = DEFAULT_CONFIG["paper_width"]
-
-    # Ensure feed_lines is a sensible integer
-    try:
-        merged["feed_lines"] = max(0, min(10, int(merged["feed_lines"])))
-    except (ValueError, TypeError):
-        merged["feed_lines"] = DEFAULT_CONFIG["feed_lines"]
-
-    # Ensure auto_cut is a boolean
-    merged["auto_cut"] = bool(merged.get("auto_cut", True))
-
     # Strip whitespace from string fields
-    for key in ("frappe_url", "api_token",
-                "printer_name", "printer_type", "printer_address"):
+    for key in ("api_token", "allowed_origin",
+                "printer_name", "printer_type", "printer_address", "logo_path", "print_data_type"):
         if isinstance(merged.get(key), str):
             merged[key] = merged[key].strip()
-
-    # Remove trailing slash from frappe_url
-    if merged["frappe_url"].endswith("/"):
-        merged["frappe_url"] = merged["frappe_url"].rstrip("/")
 
     _config = merged
 
@@ -146,15 +120,12 @@ def is_configured() -> bool:
     """
     Check whether the minimum required settings are present.
 
-    The service needs at least a Frappe URL, API credentials,
-    and a printer name to operate.
+    The service needs at least a printer name to operate.
 
     Returns:
         bool: True if the essential fields are populated.
     """
     cfg = get_config()
     return all([
-        cfg.get("frappe_url"),
-        cfg.get("api_token"),
         cfg.get("printer_name"),
     ])
