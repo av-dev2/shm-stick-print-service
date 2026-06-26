@@ -36,19 +36,32 @@ PIP_BIN = os.path.join(
     VENV_DIR, "Scripts" if IS_WINDOWS else "bin", "pip"
 )
 
-DASHBOARD_URL = "http://localhost:5555"
+def get_lan_ip() -> str:
+    """Get the active LAN IP address of this machine."""
+    try:
+        # Does not actually send data, just figures out which interface would be used to route to 8.8.8.8
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+LAN_IP = get_lan_ip()
+DASHBOARD_URL = f"http://{LAN_IP}:5556"
 
 
 def print_banner() -> None:
     """Display a startup banner."""
     print()
     print("=" * 52)
-    print("   Pick Note Print Service — Auto Setup & Launch")
+    print("   SHM Sticker Print Service — Auto Setup & Launch")
     print("=" * 52)
     print()
 
 
-def is_port_in_use(port: int = 5555) -> bool:
+def is_port_in_use(port: int = 5556) -> bool:
     """Check if the service is already running on the given port."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         return s.connect_ex(("127.0.0.1", port)) == 0
@@ -107,7 +120,7 @@ def launch_app() -> None:
 
     print()
     print("─" * 52)
-    print("  Starting Pick Note Print Service...")
+    print("  Starting SHM Sticker Print Service...")
     print(f"  Dashboard: {DASHBOARD_URL}")
     print("─" * 52)
     print()
