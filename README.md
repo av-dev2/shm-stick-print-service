@@ -1,6 +1,6 @@
 # SHM Sticker Print Service
 
-A standalone Python service that **polls a remote Frappe site for unprinted Pharmacy Stickers**, fetches the rendered print format output, converts it to plain text, and sends it to a local **thermal printer**. Includes a modern web dashboard for configuration, monitoring, and control.
+A standalone Python API server that listens for incoming print requests from Frappe/ERPNext, processes sticker data, formats it into a sticker layout, and sends it to a local **thermal printer**. Includes a modern web dashboard for configuration, monitoring, and testing.
 
 ---
 
@@ -15,46 +15,44 @@ A standalone Python service that **polls a remote Frappe site for unprinted Phar
 7. [Running as a Service](#running-as-a-service)
 8. [Dashboard](#dashboard)
 9. [API Endpoints](#api-endpoints)
-10. [Print Format](#print-format)
-11. [Troubleshooting](#troubleshooting)
-12. [License](#license)
+10. [Troubleshooting](#troubleshooting)
+11. [License](#license)
 
 ---
 
 ## Overview
 
 ```
-┌──────────────────┐     REST API      ┌────────────────────┐
-│   Frappe Site     │ ◄──────────────── │  Print Service     │
-│   (ERPNext)       │ ──────────────►   │  (Python/Flask)    │
-│                   │    Stickers       │                    │
-└──────────────────┘                    │  ┌──────────────┐  │
-                                        │  │  APScheduler  │  │
-                                        │  │  Poll Worker  │  │
-                                        │  └──────┬───────┘  │
-                                        │         │          │
-                                        │    Raw bytes       │
-                                        │         │          │
-                                        │  ┌──────▼───────┐  │
-                                        │  │   Printer     │  │
-                                        │  │   Module      │  │
-                                        │  └──────┬───────┘  │
-                                        └─────────┼──────────┘
-                                                  │
-                                        ┌─────────▼──────────┐
-                                        │  Thermal Printer    │
-                                        │  (USB/Network/      │
-                                        │   Serial/Windows)   │
-                                        └────────────────────┘
+┌──────────────────┐     POST /api/print_sticker      ┌────────────────────┐
+│   Frappe Site     │ ──────────────────────────────► │  Print Service     │
+│   (ERPNext)       │     (JSON Payload + Token)      │  (Python/Flask)    │
+│                   │                                 │                    │
+└──────────────────┘                                  │  ┌──────────────┐  │
+                                                      │  │ Auth Wrapper │  │
+                                                      │  └──────┬───────┘  │
+                                                      │         │          │
+                                                      │    Parsed Data     │
+                                                      │         │          │
+                                                      │  ┌──────▼───────┐  │
+                                                      │  │   Printer     │  │
+                                                      │  │   Module      │  │
+                                                      │  └──────┬───────┘  │
+                                                      └─────────┼──────────┘
+                                                                │
+                                                      ┌─────────▼──────────┐
+                                                      │  Thermal Printer    │
+                                                      │  (USB/Network/      │
+                                                      │   Serial/Windows)   │
+                                                      └────────────────────┘
 ```
 
 **How it works:**
 
-1. The service polls Frappe every N seconds for unprinted Pharmacy Stickers.
-2. For each unprinted Pharmacy Sticker, it fetches the rendered print format output.
-3. HTML content is stripped and converted to plain text suitable for thermal printers.
-4. The plain text is encoded and sent to the configured thermal printer.
-5. On successful printing, the Pharmacy Sticker is marked as "Printed" on the Frappe site.
+1. The service runs a local web server (default port 5556).
+2. When a user requests a print from Frappe, Frappe sends an HTTP POST request to this service containing the sticker JSON payload.
+3. The service verifies the request using a Bearer token (API Token).
+4. The JSON payload is formatted into an ESC/POS layout (or plain text, depending on config).
+5. The raw bytes are sent to the configured thermal printer.
 
 ---
 
@@ -63,22 +61,7 @@ A standalone Python service that **polls a remote Frappe site for unprinted Phar
 | Requirement | Version | Notes |
 |---|---|---|
 | Python | 3.9+ | 3.10+ recommended |
-| Frappe | v14+ | With the Sticker Print API installed |
 | Thermal Printer | — | USB, Network (ESC/POS), Serial, or Windows driver |
-| API Keys | — | Generated from the Frappe User settings |
-
-### Frappe API Module
-
-The service expects the following API endpoint module on your Frappe site:
-
-```
-hms_tz.hms_tz.utils.sticker_print_api
-```
-
-This module should expose these whitelisted methods:
-- `get_unprinted_stickers` — Returns unprinted Pharmacy Stickers
-- `get_sticker_print_raw` — Returns rendered print format output
-- `mark_sticker_printed` — Marks a Pharmacy Sticker as printed
 
 ---
 
@@ -96,7 +79,7 @@ venv\Scripts\activate
 python app.py
 
 # 4. Open the dashboard
-# Navigate to http://localhost:5555
+# Navigate to http://localhost:5556
 ```
 
 ### Linux
@@ -112,45 +95,42 @@ source venv/bin/activate
 python app.py
 
 # 4. Open the dashboard
-# Navigate to http://localhost:5555
+# Navigate to http://localhost:5556
 ```
 
 ---
 
 ## Frappe Setup
 
-### Generating API Keys
+This service does **not** poll Frappe. Instead, Frappe must be configured to send a POST request to this service.
 
-1. Log in to your Frappe site as an Administrator.
-2. Go to **User** → select the user that will authenticate the print service.
-3. Scroll down to **API Access** section.
-4. Click **Generate Keys**.
-5. **Copy the API Secret immediately** — it will not be shown again.
-6. Copy the **API Key** from the same section.
+### Authentication
 
-### Required Permissions
+1. Open the local web dashboard at `http://localhost:5556`.
+2. Go to **Connection Settings** and copy the **API Token**.
+3. In your Frappe app, configure the webhook or REST client to use this token in the `Authorization` header:
+   ```
+   Authorization: Bearer <API_TOKEN_HERE>
+   ```
 
-The API user needs the following permissions:
-- **Read** access to the relevant DocType
-- **Write** access to the relevant DocType (to mark as printed)
-- Access to the custom API methods in `hms_tz.hms_tz.utils.sticker_print_api`
+### CORS Setup
+If Frappe is making requests directly from the client's browser, you must set the **Allowed Origin** in the Print Service dashboard to match your Frappe site's URL (e.g., `https://erp.example.com`). Use `*` to allow all origins during testing.
 
 ---
 
 ## Configuration
 
-All settings are stored in `config.json` in the application directory. You can configure everything through the web dashboard at `http://localhost:5555`.
+All settings are stored in `config.json` in the application directory. You can configure everything through the web dashboard at `http://localhost:5556`.
 
 | Setting | Type | Default | Description |
 |---|---|---|---|
-| `frappe_url` | string | `""` | Root URL of your Frappe site (e.g. `https://erp.example.com`) |
-| `api_key` | string | `""` | Frappe API key |
-| `api_secret` | string | `""` | Frappe API secret |
+| `api_token` | string | (Auto-generated) | Secret token that Frappe must send in the Authorization header |
+| `allowed_origin` | string | `*` | CORS allowed origin (e.g. `https://erp.example.com`) |
 | `printer_name` | string | `""` | Name of the selected printer |
-| `printer_type` | string | `"windows"` | `"windows"`, `"network"`, `"serial"`, or `"cups"` |
+| `printer_type` | string | `"windows"` | `"windows"`, `"network"`, `"serial"`, or `"usb"` |
 | `printer_address` | string | `""` | IP:port (network) or device path (serial) |
-| `poll_interval_seconds` | int | `30` | How often to check for new Stickers (minimum: 5) |
-| `print_format` | string | `""` | Optional Frappe print format name |
+| `print_data_type` | string | `"raw"` | `"raw"` (Thermal ESC/POS) or `"text"` (Plain text layout) |
+| `paper_width` | int | `42` | Characters per line (42 for 80mm paper, 32 for 58mm) |
 
 ---
 
@@ -187,16 +167,6 @@ Connect via a serial/COM port.
 2. In the dashboard, select **Printer Type: Serial**.
 3. Enter the device path.
 
-### USB / CUPS (Linux)
-
-Use CUPS (Common UNIX Printing System) for USB-connected printers on Linux.
-
-1. Install CUPS: `sudo apt install cups`
-2. Add your printer via CUPS web interface (`http://localhost:631`) or `lpadmin`.
-3. Verify with: `lpstat -p`
-4. In the dashboard, select **Printer Type: USB / CUPS (Linux)**.
-5. Click **Refresh** to list CUPS printers and select yours.
-
 ---
 
 ## Running as a Service
@@ -224,87 +194,43 @@ nssm remove SHMStickerPrintService confirm
 
 ### Linux — Using systemd
 
-Create a systemd unit file:
-
-```ini
-# /etc/systemd/system/shm-sticker-print.service
-
-[Unit]
-Description=SHM Sticker Print Service
-After=network.target
-
-[Service]
-Type=simple
-User=your-username
-WorkingDirectory=/path/to/shm_sticker_print_service
-ExecStart=/path/to/shm_sticker_print_service/venv/bin/python app.py
-Restart=always
-RestartSec=10
-StandardOutput=journal
-StandardError=journal
-Environment=PYTHONUNBUFFERED=1
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```bash
-# Enable and start the service
-sudo systemctl daemon-reload
-sudo systemctl enable shm-sticker-print.service
-sudo systemctl start shm-sticker-print.service
-
-# Check status
-sudo systemctl status shm-sticker-print.service
-
-# View logs
-sudo journalctl -u shm-sticker-print.service -f
-```
+The service comes with a built-in installer.
+1. Run the service normally: `python app.py`
+2. Go to the Dashboard at `http://localhost:5556`
+3. Click "Start Service" under Service Controls to install the systemd user service.
 
 ---
 
 ## Dashboard
 
-The web dashboard is accessible at **http://localhost:5555** and provides:
+The web dashboard is accessible at **http://localhost:5556** and provides:
 
-- **Connection Settings** — Configure and test the Frappe site connection
-- **Print Settings** — Configure print layout settings, optional print format, and poll interval
+- **Connection Settings** — Configure CORS and copy the API Token
+- **Print Settings** — Configure print layout settings, paper width, and uploaded logo
 - **Printer Settings** — Select printer type, enumerate local printers, test printing
-- **Service Controls** — Start/Stop the background worker, view stats
-- **Print Log** — Real-time table of recent print jobs with status and timestamps
-
-The log panel auto-refreshes every 10 seconds.
+- **Service Controls** — Start/Stop the background API server
+- **Print Log** — Real-time table of recent print jobs
 
 ---
 
 ## API Endpoints
 
+### Internal Dashboard API
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/` | Dashboard HTML page |
-| `GET` | `/api/config` | Get current configuration (secret masked) |
+| `GET` | `/api/config` | Get current configuration |
 | `POST` | `/api/config` | Save configuration |
-| `POST` | `/api/test-connection` | Test Frappe connection with provided credentials |
 | `GET` | `/api/printers` | List locally available printers |
-| `POST` | `/api/service/start` | Start the print worker |
-| `POST` | `/api/service/stop` | Stop the print worker |
-| `GET` | `/api/status` | Get worker status (running, last poll, errors, jobs count) |
-| `GET` | `/api/logs` | Get recent print job logs |
+| `POST` | `/api/service/start` | Start the background service |
+| `POST` | `/api/service/stop` | Stop the background service |
 | `POST` | `/api/test-print` | Send a test print to the configured printer |
+| `POST` | `/api/upload_logo` | Upload a logo for the sticker header |
 
----
-
-## Print Format
-
-For the best results with thermal printers, create a dedicated Frappe Print Format:
-
-### Tips for Thermal Print Formats
-
-1. **Keep it narrow** — Thermal printers are typically 58mm or 80mm wide (32 or 48 characters per line for monospace).
-2. **Use monospace fonts** — `Courier New` or similar for aligned columns.
-3. **Minimal HTML** — The service strips HTML to plain text. Use simple structures.
-4. **Use `<br>` for line breaks** — They are converted to newlines.
-5. **Use `<table>` for columns** — `</td>` is converted to tab spacing, `</tr>` to newlines.
+### Frappe/ERPNext Integration API
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/print_sticker` | Send sticker JSON payload for immediate printing. Requires `Authorization: Bearer <API_TOKEN>`. |
 
 ---
 
@@ -314,51 +240,18 @@ For the best results with thermal printers, create a dedicated Frappe Print Form
 
 | Problem | Solution |
 |---|---|
-| **Connection refused** | Verify the Frappe URL is correct and accessible from this machine. Check firewalls. |
-| **Authentication failed (HTTP 401/403)** | Verify API key and secret. Ensure the user has the required permissions. |
-| **SSL certificate error** | If using self-signed certs, you may need to set `verify=False` in the session (not recommended for production). |
-| **Timeout** | Check network connectivity. The default timeout is 10s for connect, 30s for read. |
+| **Unauthorized (HTTP 401)** | Ensure Frappe is sending the exact `api_token` in the `Authorization: Bearer` header. |
+| **CORS Errors** | Set `allowed_origin` to `*` or the exact origin of your Frappe site. |
 
 ### Printer Issues
 
 | Problem | Solution |
 |---|---|
-| **No printers found** | Windows: Check printer driver installation. Linux: Check CUPS is installed and running (`sudo systemctl status cups`). |
-| **Permission denied** | Linux: Add your user to the `lp` group: `sudo usermod -aG lp $USER` |
-| **Network printer timeout** | Verify IP address and port. Test with: `nc -zv 192.168.1.100 9100` |
-| **Garbled output** | Ensure the printer supports raw/text mode. Check the encoding (UTF-8 vs ASCII). |
-| **Serial port access denied** | Linux: `sudo chmod 666 /dev/ttyUSB0` or add user to `dialout` group. Windows: Check COM port in Device Manager. |
-
-### Service Issues
-
-| Problem | Solution |
-|---|---|
-| **Service won't start** | Check that all configuration fields are filled (URL, keys, printer). Check the terminal output for errors. |
-| **Stickers not printing** | Check that unprinted Pharmacy Stickers exist. Look at the print log for errors. |
-| **Duplicate prints** | The service marks Stickers as printed after successful dispatch. If the Frappe API call to mark as printed fails, duplicates may occur. Check network stability. |
+| **No printers found** | Windows: Check printer driver installation. Linux: Check CUPS is installed. |
+| **Garbled output** | Ensure the `print_data_type` correctly matches your printer ("raw" for thermal ESC/POS, "text" for standard/inkjet). |
 
 ---
 
 ## License
 
 MIT License
-
-Copyright (c) 2024
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
