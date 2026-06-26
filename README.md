@@ -1,6 +1,6 @@
-# Pick Note Print Service
+# SHM Sticker Print Service
 
-A standalone Python service that **polls a remote Frappe site for unprinted Pick Notes**, fetches the rendered print format output, converts it to plain text, and sends it to a local **thermal printer**. Includes a modern web dashboard for configuration, monitoring, and control.
+A standalone Python service that **polls a remote Frappe site for unprinted Pharmacy Stickers**, fetches the rendered print format output, converts it to plain text, and sends it to a local **thermal printer**. Includes a modern web dashboard for configuration, monitoring, and control.
 
 ---
 
@@ -27,7 +27,7 @@ A standalone Python service that **polls a remote Frappe site for unprinted Pick
 ┌──────────────────┐     REST API      ┌────────────────────┐
 │   Frappe Site     │ ◄──────────────── │  Print Service     │
 │   (ERPNext)       │ ──────────────►   │  (Python/Flask)    │
-│                   │    Pick Notes     │                    │
+│                   │    Stickers       │                    │
 └──────────────────┘                    │  ┌──────────────┐  │
                                         │  │  APScheduler  │  │
                                         │  │  Poll Worker  │  │
@@ -50,11 +50,11 @@ A standalone Python service that **polls a remote Frappe site for unprinted Pick
 
 **How it works:**
 
-1. The service polls Frappe every N seconds for unprinted Pick Notes.
-2. For each unprinted Pick Note, it fetches the rendered print format output.
+1. The service polls Frappe every N seconds for unprinted Pharmacy Stickers.
+2. For each unprinted Pharmacy Sticker, it fetches the rendered print format output.
 3. HTML content is stripped and converted to plain text suitable for thermal printers.
 4. The plain text is encoded and sent to the configured thermal printer.
-5. On successful printing, the Pick Note is marked as "Printed" on the Frappe site.
+5. On successful printing, the Pharmacy Sticker is marked as "Printed" on the Frappe site.
 
 ---
 
@@ -63,7 +63,7 @@ A standalone Python service that **polls a remote Frappe site for unprinted Pick
 | Requirement | Version | Notes |
 |---|---|---|
 | Python | 3.9+ | 3.10+ recommended |
-| Frappe | v14+ | With the Pick Note Print API installed |
+| Frappe | v14+ | With the Sticker Print API installed |
 | Thermal Printer | — | USB, Network (ESC/POS), Serial, or Windows driver |
 | API Keys | — | Generated from the Frappe User settings |
 
@@ -72,13 +72,13 @@ A standalone Python service that **polls a remote Frappe site for unprinted Pick
 The service expects the following API endpoint module on your Frappe site:
 
 ```
-amex.amex.utils.pick_note_print_api
+hms_tz.hms_tz.utils.sticker_print_api
 ```
 
 This module should expose these whitelisted methods:
-- `get_unprinted_pick_notes` — Returns unprinted Pick Notes
-- `get_pick_note_print_raw` — Returns rendered print format output
-- `mark_pick_note_printed` — Marks a Pick Note as printed
+- `get_unprinted_stickers` — Returns unprinted Pharmacy Stickers
+- `get_sticker_print_raw` — Returns rendered print format output
+- `mark_sticker_printed` — Marks a Pharmacy Sticker as printed
 
 ---
 
@@ -131,9 +131,9 @@ python app.py
 ### Required Permissions
 
 The API user needs the following permissions:
-- **Read** access to the **Pick Note** DocType
-- **Write** access to the **Pick Note** DocType (to mark as printed)
-- Access to the custom API methods in `amex.amex.utils.pick_note_print_api`
+- **Read** access to the relevant DocType
+- **Write** access to the relevant DocType (to mark as printed)
+- Access to the custom API methods in `hms_tz.hms_tz.utils.sticker_print_api`
 
 ---
 
@@ -149,7 +149,7 @@ All settings are stored in `config.json` in the application directory. You can c
 | `printer_name` | string | `""` | Name of the selected printer |
 | `printer_type` | string | `"windows"` | `"windows"`, `"network"`, `"serial"`, or `"cups"` |
 | `printer_address` | string | `""` | IP:port (network) or device path (serial) |
-| `poll_interval_seconds` | int | `30` | How often to check for new Pick Notes (minimum: 5) |
+| `poll_interval_seconds` | int | `30` | How often to check for new Stickers (minimum: 5) |
 | `print_format` | string | `""` | Optional Frappe print format name |
 
 ---
@@ -209,17 +209,17 @@ Use CUPS (Common UNIX Printing System) for USB-connected printers on Linux.
 # Download NSSM from https://nssm.cc/download
 # Then install the service:
 
-nssm install PickNotePrintService "C:\path\to\pick_note_print_service\venv\Scripts\python.exe" "C:\path\to\pick_note_print_service\app.py"
-nssm set PickNotePrintService AppDirectory "C:\path\to\pick_note_print_service"
-nssm set PickNotePrintService DisplayName "Pick Note Print Service"
-nssm set PickNotePrintService Description "Automatic Pick Note thermal printing service"
-nssm set PickNotePrintService Start SERVICE_AUTO_START
+nssm install SHMStickerPrintService "C:\path\to\shm_sticker_print_service\venv\Scripts\python.exe" "C:\path\to\shm_sticker_print_service\app.py"
+nssm set SHMStickerPrintService AppDirectory "C:\path\to\shm_sticker_print_service"
+nssm set SHMStickerPrintService DisplayName "SHM Sticker Print Service"
+nssm set SHMStickerPrintService Description "Automatic Pharmacy Sticker thermal printing service"
+nssm set SHMStickerPrintService Start SERVICE_AUTO_START
 
 # Start the service
-nssm start PickNotePrintService
+nssm start SHMStickerPrintService
 
 # To remove the service later:
-nssm remove PickNotePrintService confirm
+nssm remove SHMStickerPrintService confirm
 ```
 
 ### Linux — Using systemd
@@ -227,17 +227,17 @@ nssm remove PickNotePrintService confirm
 Create a systemd unit file:
 
 ```ini
-# /etc/systemd/system/pick-note-print.service
+# /etc/systemd/system/shm-sticker-print.service
 
 [Unit]
-Description=Pick Note Print Service
+Description=SHM Sticker Print Service
 After=network.target
 
 [Service]
 Type=simple
 User=your-username
-WorkingDirectory=/path/to/pick_note_print_service
-ExecStart=/path/to/pick_note_print_service/venv/bin/python app.py
+WorkingDirectory=/path/to/shm_sticker_print_service
+ExecStart=/path/to/shm_sticker_print_service/venv/bin/python app.py
 Restart=always
 RestartSec=10
 StandardOutput=journal
@@ -251,14 +251,14 @@ WantedBy=multi-user.target
 ```bash
 # Enable and start the service
 sudo systemctl daemon-reload
-sudo systemctl enable pick-note-print.service
-sudo systemctl start pick-note-print.service
+sudo systemctl enable shm-sticker-print.service
+sudo systemctl start shm-sticker-print.service
 
 # Check status
-sudo systemctl status pick-note-print.service
+sudo systemctl status shm-sticker-print.service
 
 # View logs
-sudo journalctl -u pick-note-print.service -f
+sudo journalctl -u shm-sticker-print.service -f
 ```
 
 ---
@@ -306,38 +306,6 @@ For the best results with thermal printers, create a dedicated Frappe Print Form
 4. **Use `<br>` for line breaks** — They are converted to newlines.
 5. **Use `<table>` for columns** — `</td>` is converted to tab spacing, `</tr>` to newlines.
 
-### Example Print Format (Jinja)
-
-```html
-<div style="font-family: Courier New, monospace; font-size: 12px; width: 280px;">
-    <div style="text-align: center;">
-        <b>{{ doc.company }}</b><br>
-        <b>PICK NOTE</b><br>
-        {{ doc.name }}<br>
-        --------------------------------
-    </div>
-    <br>
-    Date: {{ doc.posting_date }}<br>
-    --------------------------------<br>
-    <table>
-        <tr>
-            <td><b>Item</b></td>
-            <td><b>Qty</b></td>
-        </tr>
-        {% for item in doc.items %}
-        <tr>
-            <td>{{ item.item_code }}</td>
-            <td>{{ item.qty }}</td>
-        </tr>
-        {% endfor %}
-    </table>
-    --------------------------------<br>
-    <div style="text-align: center;">
-        Printed: {{ frappe.utils.now() }}
-    </div>
-</div>
-```
-
 ---
 
 ## Troubleshooting
@@ -366,8 +334,8 @@ For the best results with thermal printers, create a dedicated Frappe Print Form
 | Problem | Solution |
 |---|---|
 | **Service won't start** | Check that all configuration fields are filled (URL, keys, printer). Check the terminal output for errors. |
-| **Pick Notes not printing** | Check that unprinted Pick Notes exist. Look at the print log for errors. |
-| **Duplicate prints** | The service marks Pick Notes as printed after successful dispatch. If the Frappe API call to mark as printed fails, duplicates may occur. Check network stability. |
+| **Stickers not printing** | Check that unprinted Pharmacy Stickers exist. Look at the print log for errors. |
+| **Duplicate prints** | The service marks Stickers as printed after successful dispatch. If the Frappe API call to mark as printed fails, duplicates may occur. Check network stability. |
 
 ---
 
