@@ -398,37 +398,36 @@ def build_sticker(doc: dict, config: dict) -> bytes:
     if not is_text_only:
         p.append(ESC_INIT)
     
-    # Logo
-    # For text-only mode, we can only print a placeholder, as plain text can't embed images.
+    # Header Info & Logo
     if is_text_only and logo_path:
-        _text("[ LOGO PLACEHOLDER ]")
-        p.append(LF)
-    elif logo_path and os.path.exists(logo_path) and not is_text_only:
-        p.append(ESC_CENTER)
-        img_width = 384 if W < 42 else 512
-        p.append(get_image_bytes(logo_path, max_width=img_width))
-        p.append(LF)
-    
-    # Header Info
-    if not is_text_only:
-        p.append(ESC_LEFT)
-        p.append(ESC_BOLD_ON)
-    
-    _text(f"Name   : {doc.get('patient_name', '')}")
-    _text(f"ID     : {doc.get('patient_id', '')}")
-    _text(f"Phone #: {doc.get('phone_no', '')}")
-    _text(f"Date   : {doc.get('date', '')}")
+        _text(f" _________   Patient Name: {doc.get('patient_name', '')}")
+        _text(f"|         |  Patient ID: {doc.get('patient_id', '')}")
+        _text(f"|  LOGO   |  Phone #: {doc.get('phone_no', '')}")
+        _text(f"|_________|  Date : {doc.get('date', '')}")
+    else:
+        if logo_path and os.path.exists(logo_path):
+            p.append(ESC_CENTER)
+            img_width = 200 if W < 42 else 250
+            p.append(get_image_bytes(logo_path, max_width=img_width))
+            p.append(LF)
+            
+        if not is_text_only:
+            p.append(ESC_LEFT)
+            p.append(ESC_BOLD_ON)
+        
+        _text(f"Patient Name: {doc.get('patient_name', '')}")
+        _text(f"Patient ID: {doc.get('patient_id', '')}")
+        _text(f"Phone #: {doc.get('phone_no', '')}")
+        _text(f"Date : {doc.get('date', '')}")
     
     if not is_text_only:
         p.append(ESC_BOLD_OFF)
     
     p.append(sep)
-    p.append(LF)
     
     # Medication
     meds = doc.get("medications", [])
     if meds:
-        # Since it's one medication per sticker now, we take the first one
         med = meds[0]
         name = med.get('name', '')
         qty = med.get('qty', '')
@@ -437,21 +436,25 @@ def build_sticker(doc: dict, config: dict) -> bytes:
         
         if not is_text_only:
             p.append(ESC_BOLD_ON)
-        _text(f"{name}")
+        
+        _text(f"{name} / {dos} / {freq} / {qty}")
+        
         if not is_text_only:
             p.append(ESC_BOLD_OFF)
             
-        _text(f"Dos: {dos} | Freq: {freq} | Qty: {qty}")
-    
     p.append(sep)
     
     # Bottom Section (Boxes, Checkboxes, Signature)
-    # Using fixed spacing to create the layout from the diagram
-    _text("          | [ ] M  [ ] Bef | Initials ")
-    _text("          |                | _______  ")
-    _text("          | [ ] A  [ ] Aft |          ")
-    _text("          |                | Signature")
-    _text("          | [ ] N          | _______  ")
+    left_w = 10
+    mid_w = 14
+    right_w = W - left_w - mid_w - 4
+    if right_w < 9:
+        right_w = 9
+
+    _text(f"|{' ' * left_w}| [ ] M  B[ ] |{' ' * right_w}|")
+    _text(f"|{' ' * left_w}| [ ] A       |{'Signature'.center(right_w)}|")
+    _text(f"|{'_' * left_w}| [ ] N  A[ ] |{'_' * right_w}|")
+
     p.append(sep)
 
     # Feed & Cut
