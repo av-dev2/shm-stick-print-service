@@ -1,33 +1,23 @@
 /**
- * Pick Note Print Service — Dashboard JavaScript
- *
- * Handles all client-side logic: config loading/saving, connection testing,
- * printer enumeration, service start/stop, log polling, and toast notifications.
- *
- * Uses modern ES6+ (const/let, async/await, fetch API). No external dependencies.
+ * SHM Sticker Print Service — Dashboard JavaScript
  */
 
 "use strict";
 
-// ==========================================================================
-//  DOM References
-// ==========================================================================
 const $id = (id) => document.getElementById(id);
 
 const DOM = {
-    // Connection
-    frappeUrl:        $id("frappe-url"),
+    allowedOrigin:    $id("allowed-origin"),
     apiToken:         $id("api-token"),
-    btnTestConn:      $id("btn-test-connection"),
-    connResult:       $id("connection-result"),
+    
+    logoUpload:       $id("logo-upload"),
+    btnUploadLogo:    $id("btn-upload-logo"),
 
-    // Layout
     paperWidth:       $id("paper-width"),
-    pollInterval:     $id("poll-interval"),
     feedLines:        $id("feed-lines"),
     autoCut:          $id("auto-cut"),
+    printDataType:    $id("print-data-type"),
 
-    // Printer
     printerType:      $id("printer-type"),
     printerName:      $id("printer-name"),
     printerNameGroup: $id("printer-name-group"),
@@ -36,43 +26,21 @@ const DOM = {
     btnRefreshPrint:  $id("btn-refresh-printers"),
     btnTestPrint:     $id("btn-test-print"),
 
-    // Controls
     btnSaveConfig:    $id("btn-save-config"),
     btnToggleService: $id("btn-toggle-service"),
 
-    // Status
     statusDot:        $id("status-dot"),
     statusText:       $id("status-text"),
-    statLastPoll:     $id("stat-last-poll"),
-    statJobsProc:     $id("stat-jobs-processed"),
-    statLastError:    $id("stat-last-error"),
 
-    // Log
     logTableBody:     $id("log-table-body"),
     logCount:         $id("log-count"),
 
-    // Toast
     toastContainer:   $id("toast-container"),
 };
 
-
-// ==========================================================================
-//  State
-// ==========================================================================
 let isServiceRunning = false;
 let refreshInterval  = null;
 
-
-// ==========================================================================
-//  Toast notifications
-// ==========================================================================
-
-/**
- * Show a toast notification.
- * @param {string} message - The message to display.
- * @param {"success"|"error"|"info"} type - Toast type.
- * @param {number} duration - Auto-dismiss in milliseconds.
- */
 function showToast(message, type = "info", duration = 4000) {
     const icons = {
         success: `<svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`,
@@ -86,26 +54,18 @@ function showToast(message, type = "info", duration = 4000) {
 
     DOM.toastContainer.appendChild(toast);
 
-    // Auto-dismiss
     setTimeout(() => {
         toast.classList.add("removing");
         toast.addEventListener("animationend", () => toast.remove());
     }, duration);
 }
 
-
-// ==========================================================================
-//  Utility helpers
-// ==========================================================================
-
-/** Escape HTML entities for safe insertion. */
 function escapeHtml(text) {
     const div = document.createElement("div");
     div.textContent = text;
     return div.innerHTML;
 }
 
-/** Set a button into loading state. */
 function setLoading(btn, loading) {
     if (loading) {
         btn.classList.add("loading");
@@ -116,7 +76,6 @@ function setLoading(btn, loading) {
     }
 }
 
-/** Generic JSON fetch wrapper with error handling. */
 async function apiFetch(url, options = {}) {
     const resp = await fetch(url, {
         headers: { "Content-Type": "application/json" },
@@ -129,7 +88,6 @@ async function apiFetch(url, options = {}) {
     return data;
 }
 
-/** Format an ISO timestamp to a human-friendly local string. */
 function formatTimestamp(iso) {
     if (!iso) return "—";
     try {
@@ -140,71 +98,55 @@ function formatTimestamp(iso) {
     }
 }
 
-
-// ==========================================================================
-//  Config: Load & Save
-// ==========================================================================
-
-/** Load config from the server and populate form fields. */
 async function loadConfig() {
     try {
         const data = await apiFetch("/api/config");
 
-        DOM.frappeUrl.value    = data.frappe_url || "";
-        DOM.apiToken.value     = data.api_token || "";
-        DOM.pollInterval.value = data.poll_interval_seconds || 30;
-
-        // Layout settings
-        DOM.paperWidth.value = data.paper_width || 42;
-        DOM.feedLines.value  = data.feed_lines ?? 3;
-        DOM.autoCut.checked  = data.auto_cut !== false;  // Default true
-
-        // Printer type
+        DOM.allowedOrigin.value = data.allowed_origin || "*";
+        DOM.apiToken.value = data.api_token || "";
+        
+        DOM.paperWidth.value   = data.paper_width || 42;
+        DOM.feedLines.value    = data.feed_lines || 3;
+        DOM.autoCut.checked    = data.auto_cut !== false;
+        
+        DOM.printDataType.value = data.print_data_type || "raw";
+        
         DOM.printerType.value  = data.printer_type || "windows";
         DOM.printerAddress.value = data.printer_address || "";
         updatePrinterUI();
 
-
-
-        // Printer name — set a temporary option if stored
         if (data.printer_name) {
             const opt = document.createElement("option");
             opt.value = data.printer_name;
             opt.textContent = data.printer_name;
             opt.selected = true;
-            // Prepend but keep the existing options
             DOM.printerName.innerHTML = "";
             DOM.printerName.appendChild(opt);
         }
-
     } catch (err) {
         console.warn("Failed to load config:", err);
     }
 }
 
-/** Save the current form values to the server. */
 async function saveConfig() {
     setLoading(DOM.btnSaveConfig, true);
     try {
         const body = {
-            frappe_url:           DOM.frappeUrl.value.trim(),
+            allowed_origin:       DOM.allowedOrigin.value.trim() || "*",
             api_token:            DOM.apiToken.value.trim(),
             paper_width:          parseInt(DOM.paperWidth.value, 10) || 42,
-            feed_lines:           parseInt(DOM.feedLines.value, 10) || 3,
+            feed_lines:           parseInt(DOM.feedLines.value, 10),
             auto_cut:             DOM.autoCut.checked,
-            poll_interval_seconds: parseInt(DOM.pollInterval.value, 10) || 30,
+            print_data_type:      DOM.printDataType.value,
+            
             printer_type:         DOM.printerType.value,
             printer_name:         DOM.printerName.value,
             printer_address:      DOM.printerAddress.value.trim(),
         };
 
-        // Validate required fields
-        if (!body.frappe_url) {
-            showToast("Frappe URL is required.", "error");
-            return;
-        }
         if (!body.api_token) {
-            showToast("API Token is required.", "error");
+            showToast("Password is required.", "error");
+            setLoading(DOM.btnSaveConfig, false);
             return;
         }
 
@@ -217,50 +159,32 @@ async function saveConfig() {
     }
 }
 
-
-// ==========================================================================
-//  Connection test
-// ==========================================================================
-
-async function testConnection() {
-    setLoading(DOM.btnTestConn, true);
-    DOM.connResult.textContent = "";
-    DOM.connResult.className = "result-text";
-
+async function uploadLogo() {
+    if (!DOM.logoUpload.files.length) {
+        showToast("Please select an image file first.", "error");
+        return;
+    }
+    setLoading(DOM.btnUploadLogo, true);
+    
+    const formData = new FormData();
+    formData.append("file", DOM.logoUpload.files[0]);
+    
     try {
-        const body = {
-            frappe_url:  DOM.frappeUrl.value.trim(),
-            api_token:   DOM.apiToken.value.trim(),
-        };
-
-        if (!body.frappe_url || !body.api_token) {
-            showToast("Please enter the Frappe URL and API Token.", "error");
-            return;
-        }
-
-        const data = await apiFetch("/api/test-connection", {
+        const resp = await fetch("/api/upload_logo", {
             method: "POST",
-            body: JSON.stringify(body),
+            body: formData
         });
-
-        DOM.connResult.textContent = `✓ Connected as ${data.user || "unknown"}`;
-        DOM.connResult.className = "result-text success";
-        showToast(`Connected as ${data.user}`, "success");
-
+        const data = await resp.json();
+        if (!resp.ok || data.error) {
+            throw new Error(data.error || "Upload failed");
+        }
+        showToast("Logo uploaded successfully", "success");
     } catch (err) {
-        DOM.connResult.textContent = `✗ ${err.message}`;
-        DOM.connResult.className = "result-text error";
-        showToast(`Connection failed: ${err.message}`, "error");
+        showToast(`Upload failed: ${err.message}`, "error");
     } finally {
-        setLoading(DOM.btnTestConn, false);
+        setLoading(DOM.btnUploadLogo, false);
     }
 }
-
-
-
-// ==========================================================================
-//  Printers
-// ==========================================================================
 
 async function fetchPrinters() {
     setLoading(DOM.btnRefreshPrint, true);
@@ -296,12 +220,8 @@ async function fetchPrinters() {
     }
 }
 
-
-/** Show/hide printer fields based on the selected printer type. */
 function updatePrinterUI() {
     const ptype = DOM.printerType.value;
-
-    // Show address input for network and serial types
     if (ptype === "network" || ptype === "serial") {
         DOM.printerAddrGroup.style.display = "block";
         DOM.printerAddress.placeholder = ptype === "network"
@@ -311,7 +231,6 @@ function updatePrinterUI() {
         DOM.printerAddrGroup.style.display = "none";
     }
 
-    // Show printer name dropdown for windows and cups types
     if (ptype === "windows" || ptype === "cups") {
         DOM.printerNameGroup.style.display = "block";
     } else if (ptype === "network") {
@@ -320,7 +239,6 @@ function updatePrinterUI() {
         DOM.printerNameGroup.style.display = "block";
     }
 }
-
 
 async function testPrint() {
     setLoading(DOM.btnTestPrint, true);
@@ -334,11 +252,6 @@ async function testPrint() {
     }
 }
 
-
-// ==========================================================================
-//  Service control
-// ==========================================================================
-
 async function toggleService() {
     setLoading(DOM.btnToggleService, true);
     try {
@@ -349,7 +262,6 @@ async function toggleService() {
             await apiFetch("/api/service/start", { method: "POST" });
             showToast("Print service started!", "success");
         }
-        // Immediately refresh status
         await refreshStatus();
     } catch (err) {
         showToast(`Service action failed: ${err.message}`, "error");
@@ -358,21 +270,14 @@ async function toggleService() {
     }
 }
 
-
-// ==========================================================================
-//  Status & Logs polling
-// ==========================================================================
-
 async function refreshStatus() {
     try {
         const data = await apiFetch("/api/status");
         isServiceRunning = data.running;
 
-        // Update header badge
         DOM.statusDot.className  = `status-dot${data.running ? " running" : ""}`;
         DOM.statusText.textContent = data.running ? "Running" : "Stopped";
 
-        // Update toggle button
         const btnText = DOM.btnToggleService.querySelector(".btn-text");
         if (data.running) {
             btnText.textContent = "Stop Service";
@@ -381,13 +286,6 @@ async function refreshStatus() {
             btnText.textContent = "Start Service";
             DOM.btnToggleService.className = "btn btn-success btn-lg";
         }
-
-        // Update stats
-        DOM.statLastPoll.textContent     = formatTimestamp(data.last_poll);
-        DOM.statJobsProc.textContent     = data.jobs_processed ?? 0;
-        DOM.statLastError.textContent    = data.last_error || "None";
-        DOM.statLastError.className      = `stat-value${data.last_error ? " stat-error" : ""}`;
-
     } catch (err) {
         console.warn("Status refresh failed:", err);
     }
@@ -403,63 +301,41 @@ async function refreshLogs() {
         if (logs.length === 0) {
             DOM.logTableBody.innerHTML = `
                 <tr class="empty-row">
-                    <td colspan="4">No print jobs yet. Start the service to begin polling.</td>
+                    <td colspan="4">No print jobs yet. Ensure service is started.</td>
                 </tr>`;
             return;
         }
 
-        // Render rows in reverse order (newest first)
         const rows = [...logs].reverse().map((log) => {
             const statusClass = log.status || "info";
             return `
                 <tr>
                     <td>${escapeHtml(formatTimestamp(log.timestamp))}</td>
-                    <td>${escapeHtml(log.pick_note || "—")}</td>
                     <td><span class="log-status ${statusClass}">${escapeHtml(log.status || "—")}</span></td>
                     <td>${escapeHtml(log.message || "—")}</td>
+                    <td>${escapeHtml(log.detail || "—")}</td>
                 </tr>`;
         }).join("");
 
         DOM.logTableBody.innerHTML = rows;
-
     } catch (err) {
         console.warn("Log refresh failed:", err);
     }
 }
 
-
-// ==========================================================================
-//  Initialisation
-// ==========================================================================
-
 document.addEventListener("DOMContentLoaded", async () => {
-    // Load config and populate the form
     await loadConfig();
-
-    // Fetch initial status
     await refreshStatus();
     await refreshLogs();
-
-    // Try to load printers on init
     fetchPrinters();
 
-    // ------- Event listeners -------
-
-    // Connection
-    DOM.btnTestConn.addEventListener("click", testConnection);
-
-    // Printer
+    DOM.btnUploadLogo.addEventListener("click", uploadLogo);
     DOM.printerType.addEventListener("change", updatePrinterUI);
     DOM.btnRefreshPrint.addEventListener("click", fetchPrinters);
     DOM.btnTestPrint.addEventListener("click", testPrint);
-
-    // Config
     DOM.btnSaveConfig.addEventListener("click", saveConfig);
-
-    // Service
     DOM.btnToggleService.addEventListener("click", toggleService);
 
-    // ------- Auto-refresh -------
     refreshInterval = setInterval(async () => {
         await refreshStatus();
         await refreshLogs();
