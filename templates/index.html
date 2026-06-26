@@ -64,14 +64,6 @@
                         <label for="api-token">Password <span class="label-hint">(Used for Frappe auth)</span></label>
                         <input type="password" id="api-token" placeholder="Enter a secure password..." autocomplete="off">
                     </div>
-                    
-                    <div class="form-group" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #eaeaea;">
-                        <label for="logo-upload">Sticker Logo (Image)</label>
-                        <div style="display: flex; gap: 8px;">
-                            <input type="file" id="logo-upload" accept="image/*" style="padding: 0.5rem; border: 1px solid #ccc; border-radius: 4px; flex-grow: 1;">
-                            <button id="btn-upload-logo" class="btn btn-secondary" type="button">Upload</button>
-                        </div>
-                    </div>
                 </div>
             </section>
 
@@ -94,27 +86,40 @@
                     <h2>Print Settings</h2>
                 </div>
                 <div class="card-body card-body-grid">
-                    <div class="form-group" style="grid-column: 1 / -1;">
-                        <label for="print-data-type">Print Data Type</label>
-                        <select id="print-data-type">
-                            <option value="raw">Thermal POS ESC/POS Commands (Raw Binary)</option>
-                            <option value="text">Standard Text (Non-Thermal / Inkjet Demo)</option>
-                        </select>
+                    <!-- Left column: Print Data Type + Sticker Logo -->
+                    <div class="print-settings-col">
+                        <div class="form-group">
+                            <label for="print-data-type">Print Data Type</label>
+                            <select id="print-data-type">
+                                <option value="raw">Thermal POS ESC/POS Commands (Raw Binary)</option>
+                                <option value="text">Standard Text (Non-Thermal / Inkjet Demo)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="logo-upload">Sticker Logo (Image)</label>
+                            <div style="display: flex; gap: 8px;">
+                                <input type="file" id="logo-upload" accept="image/*" style="padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 4px; flex-grow: 1; background: var(--bg-input); color: var(--text-primary); font-size: 0.84rem;">
+                                <button id="btn-upload-logo" class="btn btn-secondary" type="button">Upload</button>
+                            </div>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label for="paper-width">Paper Width <span class="label-hint">(chars/line)</span></label>
-                        <input type="number" id="paper-width" min="20" max="64" value="42" step="1">
-                    </div>
-                    <div class="form-group">
-                        <label for="feed-lines">Feed Lines <span class="label-hint">(before cut)</span></label>
-                        <input type="number" id="feed-lines" min="0" max="10" value="3" step="1">
-                    </div>
-                    <div class="form-group form-group-toggle">
-                        <label for="auto-cut">Auto Cut Paper</label>
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="auto-cut" checked>
-                            <span class="toggle-slider"></span>
-                        </label>
+                    <!-- Right column: Paper Width, Feed Lines, Auto Cut -->
+                    <div class="print-settings-col">
+                        <div class="form-group">
+                            <label for="paper-width">Paper Width <span class="label-hint">(chars/line)</span></label>
+                            <input type="number" id="paper-width" min="20" max="64" value="42" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="feed-lines">Feed Lines <span class="label-hint">(before cut)</span></label>
+                            <input type="number" id="feed-lines" min="0" max="10" value="3" step="1">
+                        </div>
+                        <div class="form-group form-group-toggle">
+                            <label for="auto-cut">Auto Cut Paper</label>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="auto-cut" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -180,13 +185,23 @@
                     <h2>Controls</h2>
                 </div>
                 <div class="card-body controls-body">
-                    <div class="controls-actions">
-                        <button id="btn-save-config" class="btn btn-primary btn-lg" type="button" style="width: 100%; margin-bottom: 1rem;">
+                    <div class="stats-row">
+                        <div class="stat-item">
+                            <span class="stat-label">LAST PRINT</span>
+                            <span class="stat-value" id="stat-last-print">—</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">LAST ERROR</span>
+                            <span class="stat-value stat-error" id="stat-last-error">None</span>
+                        </div>
+                    </div>
+                    <div class="controls-actions" style="display: flex; gap: 0.6rem;">
+                        <button id="btn-save-config" class="btn btn-lg" type="button" style="flex: 1; margin: 0; padding: 0.6rem 1.4rem; background: var(--color-primary); color: white;">
                             <span class="btn-text">Save Configuration</span>
                             <span class="btn-spinner"></span>
                         </button>
-                        <button id="btn-toggle-service" class="btn btn-success btn-lg" type="button" style="width: 100%;">
-                            <span class="btn-text">Start Service</span>
+                        <button id="btn-toggle-service" class="btn btn-danger btn-lg" type="button" style="flex: 1; margin: 0; padding: 0.6rem 1.4rem;">
+                            <span class="btn-text">Stop Service</span>
                             <span class="btn-spinner"></span>
                         </button>
                     </div>
